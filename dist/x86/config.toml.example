@@ -1,0 +1,20 @@
+# ess-win7-agent 配置模板（复制为 config.toml 并填入你的 api_key）
+
+api_key = "sk-REPLACE-ME"
+base_url = "https://api.openai.com/v1"
+model = "gpt-4o-mini"
+
+# NSudo 身份：T=TrustedInstaller  S=System  E=Administrators
+elevation_mode = "T"
+
+nsudo_path = "vendor\\NSudo\\NSudoLC.exe"
+elevator_path = "ess-elevator.exe"
+pipe_suffix = ""
+
+# 单轮任务里最多多少次 LLM 往返
+max_turns = 40
+
+# 思考强度：low / medium / high（留空不发该参数）
+reasoning_effort = "medium"
+# 是否显示思考链
+show_reasoning = true

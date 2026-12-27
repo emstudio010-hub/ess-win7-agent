@@ -8,15 +8,30 @@
 #include "elevator_client.hpp"
 #include "agent.hpp"
 
-// 找 NSudo：优先 config 给的路径，其次 vendor\NSudo，再其次 PATH 里的 NSudoLC/NSudo
+// 找 NSudo：优先 config 给的路径，其次 vendor\NSudo（按系统位数选 x86/x64），再其次 PATH
 static std::string resolve_nsudo(const std::string& configured, const std::string& exe_dir) {
     std::vector<std::string> cands;
     if (!configured.empty()) {
         bool absolute = configured.find(':') != std::string::npos;
         cands.push_back(absolute ? configured : exe_dir + "\\" + configured);
     }
-    cands.push_back(exe_dir + "\\vendor\\NSudo\\NSudoLC.exe");
-    cands.push_back(exe_dir + "\\vendor\\NSudo\\NSudo.exe");
+
+    // 64 位系统用 x64 版，32 位系统用 x86 版；找不到再退回另一个
+    BOOL isWow64 = FALSE;
+    IsWow64Process(GetCurrentProcess(), &isWow64);
+    bool is64 = sizeof(void*) == 8 || isWow64;
+
+    const char* x64_names[] = { "NSudoLC.exe", "NSudo.exe", "NSudoLC_x64.exe" };
+    const char* x86_names[] = { "NSudoLC_x86.exe", "NSudoLC_Win32.exe", "NSudoWin32.exe" };
+
+    auto add_set = [&](const char* names[], int n) {
+        for (int i = 0; i < n; ++i) {
+            cands.push_back(exe_dir + "\\vendor\\NSudo\\" + names[i]);
+        }
+    };
+    if (is64) { add_set(x64_names, 3); add_set(x86_names, 3); }
+    else      { add_set(x86_names, 3); add_set(x64_names, 3); }
+
     cands.push_back(exe_dir + "\\NSudoLC.exe");
     cands.push_back(exe_dir + "\\NSudo.exe");
     cands.push_back("NSudoLC.exe");
