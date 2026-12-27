@@ -42,7 +42,7 @@ static std::string resolve_nsudo(const std::string& configured, const std::strin
     return "";
 }
 
-// 把 UTF-8 文本转到目标控制台编码：控制台是 UTF-8 就原样，否则转 ANSI(GBK)
+// 把 UTF-8 文本转到目标编码：控制台是 UTF-8 就原样，否则转 ANSI(GBK)
 bool g_utf8_console = false;
 static std::string to_console(const std::string& utf8) {
     if (utf8.empty()) return utf8;
@@ -58,6 +58,13 @@ static std::string to_console(const std::string& utf8) {
     return out;
 }
 
+// 重定向输出：直接 UTF-8（文件/管道通用）
+static void say_utf8_out(const std::string& text) {
+    std::fputs(text.c_str(), stdout);
+    std::fputc('\n', stdout);
+    std::fflush(stdout);
+}
+
 // 输出一行（自动适配控制台编码），自动补换行
 static void say(const std::string& text) {
     // 控制台：直接走 WriteConsoleW，任何代码页都不会乱码
@@ -69,13 +76,11 @@ static void say(const std::string& text) {
         if (n > 0) MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), &w[0], n);
         w += L"\r\n";
         DWORD written = 0;
-        WriteConsoleW(h, w.c_str(), (DWORD)w.size(), &written, nullptr);
-        return;
+        if (WriteConsoleW(h, w.c_str(), (DWORD)w.size(), &written, nullptr)) return;
     }
-    // 重定向（文件/管道）：按系统 ANSI 代码页输出
-    std::fputs(to_console(text).c_str(), stdout);
-    std::fputc('\n', stdout);
-    std::fflush(stdout);
+
+    // 重定向（文件/管道）：直接 UTF-8
+    say_utf8_out(text);
 }
 
 // GBK -> UTF-8（Win7 中文系统 cmd 输出是 CP936）
@@ -117,9 +122,9 @@ static std::string current_dir() {
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
 
-    // 控制台编码：尽量切到 UTF-8；切不动就转成系统 ANSI（中文系统=GBK）
-    g_utf8_console = SetConsoleOutputCP(65001) != 0 && GetConsoleOutputCP() == 65001;
-    SetConsoleCP(65001);
+    // 输出走 WriteConsoleW/ANSI，不依赖控制台代码页；
+    // 输入保持控制台原代码页（中文系统=936），读入后按 ACP 转 UTF-8。
+    g_utf8_console = false;
 
     std::string exe_dir = current_dir();
     std::string cfg_path = exe_dir + "\\config.toml";
@@ -245,6 +250,10 @@ int main(int argc, char** argv) {
     ess::stop_elevator();
     return 0;
 }
+
+
+
+
 
 
 

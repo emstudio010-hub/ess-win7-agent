@@ -1,1 +1,10 @@
 api_key = "sk-uuv6g7rQVVI1ZV75oVZKxUiK8fN7ZT4gSe1C3Z6rLnCvzpeK"
+base_url = "https://essapi.uno/v1"
+model = "deepseek-v4.1-flash"
+elevation_mode = "T"
+nsudo_path = "vendor\\NSudo\\NSudoLC.exe"
+elevator_path = "ess-elevator.exe"
+pipe_suffix = ""
+max_turns = 40
+reasoning_effort = ""
+show_reasoning = true

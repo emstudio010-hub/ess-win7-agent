@@ -24,25 +24,10 @@ void ess_say(const std::string& utf8) {
         if (n > 0) MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), &w[0], n);
         w += L"\r\n";
         DWORD written = 0;
-        WriteConsoleW(h, w.c_str(), (DWORD)w.size(), &written, nullptr);
-        return;
+        if (WriteConsoleW(h, w.c_str(), (DWORD)w.size(), &written, nullptr)) return;
     }
-    // 重定向：按系统 ANSI 代码页
-    std::string out = utf8;
-    if (!out.empty()) {
-        int n = MultiByteToWideChar(CP_UTF8, 0, out.c_str(), (int)out.size(), nullptr, 0);
-        if (n > 0) {
-            std::wstring w(n, 0);
-            MultiByteToWideChar(CP_UTF8, 0, out.c_str(), (int)out.size(), &w[0], n);
-            int m = WideCharToMultiByte(GetACP(), 0, w.c_str(), n, nullptr, 0, nullptr, nullptr);
-            if (m > 0) {
-                std::string s(m, 0);
-                WideCharToMultiByte(GetACP(), 0, w.c_str(), n, &s[0], m, nullptr, nullptr);
-                out = s;
-            }
-        }
-    }
-    std::fputs(out.c_str(), stdout);
+    // 重定向（文件/管道）：直接 UTF-8
+    std::fputs(utf8.c_str(), stdout);
     std::fputc('\n', stdout);
     std::fflush(stdout);
 }
@@ -478,5 +463,6 @@ std::string agent_ask(const std::string& user_prompt) {
 }
 
 } // namespace ess
+
 
 
