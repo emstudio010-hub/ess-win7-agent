@@ -1,4 +1,4 @@
-api_key = "sk-uuv6g7rQVVI1ZV75oVZKxUiK8fN7ZT4gSe1C3Z6rLnCvzpeK"
+api_key = "sk-REPLACE-ME"
 base_url = "https://essapi.uno/v1"
 model = "deepseek-v4.1-flash"
 elevation_mode = "T"
@@ -8,4 +8,5 @@ pipe_suffix = ""
 max_turns = 40
 reasoning_effort = "medium"
 show_reasoning = true
+
 

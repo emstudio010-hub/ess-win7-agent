@@ -61,8 +61,10 @@ bool http_post_json(const std::string& url,
         return false;
     }
 
-    // Win7 需要显式开启 TLS 1.2
-    DWORD protos = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+    // TLS 支持：Win7 需显式开启 TLS 1.2；同时容忍系统默认（部分环境需 TLS 1.0/1.1 协商）
+    DWORD protos = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 |
+                   WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_1 |
+                   WINHTTP_FLAG_SECURE_PROTOCOL_TLS1;
     WinHttpSetOption(hRequest, WINHTTP_OPTION_SECURE_PROTOCOLS, &protos, sizeof(protos));
 
     std::wstring headers = L"Content-Type: application/json\r\n";
@@ -114,3 +116,4 @@ bool http_post_json(const std::string& url,
 }
 
 } // namespace ess
+
