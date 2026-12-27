@@ -1,0 +1,17 @@
+# 构建中间产物
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+ess-debug.log
+
+# 运行时/测试文件
+out.txt
+in.txt
+st.txt
+mock_*.py
+mock_*.txt
+
+# 压缩包
+*.zip
