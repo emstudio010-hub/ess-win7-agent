@@ -28,6 +28,16 @@ static std::string narrow(const std::wstring& w) {
     return s;
 }
 
+// 把 cmd 输出（GBK/CP936）转成 UTF-8，保证回传给主程序的是合法 UTF-8
+static std::string gbk_to_utf8(const std::string& in) {
+    if (in.empty()) return in;
+    int n = MultiByteToWideChar(936, 0, in.c_str(), (int)in.size(), nullptr, 0);
+    if (n <= 0) return in;
+    std::wstring w(n, 0);
+    MultiByteToWideChar(936, 0, in.c_str(), (int)in.size(), &w[0], n);
+    return narrow(w);
+}
+
 // ---------- 基础执行 ----------
 
 static bool exec_cmd(const std::string& cmd, const std::string& cwd,
@@ -49,6 +59,7 @@ static bool exec_cmd(const std::string& cmd, const std::string& cwd,
     si.hStdError = hErrWr;
     si.hStdInput = INVALID_HANDLE_VALUE;
 
+    // 注意：不能加 chcp 65001（会破坏管道行为），输出保持 GBK，由上层转码
     std::string full = "cmd.exe /c " + cmd;
     std::string mutable_cmd = full;
     PROCESS_INFORMATION pi{};
@@ -78,6 +89,10 @@ static bool exec_cmd(const std::string& cmd, const std::string& cwd,
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     exit_code = code;
+
+    // 统一把输出转成 UTF-8 再回传（cmd 默认 GBK）
+    out = gbk_to_utf8(out);
+    err = gbk_to_utf8(err);
 
     CloseHandle(hOutRd);
     CloseHandle(hErrRd);

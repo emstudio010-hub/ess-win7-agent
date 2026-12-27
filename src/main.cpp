@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
     {
         std::string o, e, err; int code = -1;
         if (ess::run_remote("whoami", o, e, &code, err)) {
-            std::string who = trim(gbk_to_utf8(o));
+            std::string who = trim(o);   // 调节器已统一输出 UTF-8
             say("[ess] 调节器身份: " + who);
         }
     }
@@ -198,7 +198,7 @@ int main(int argc, char** argv) {
         };
         { std::string o, e, err; int code = -1;
           ess::run_remote("whoami", o, e, &code, err);
-          dump("shell whoami", trim(gbk_to_utf8(o))); }
+          dump("shell whoami", trim(o)); }
         { Value p = Value::make_object(); p["path"] = Value(exe_dir); ess::RemoteResult r;
           ess::remote_call("list", p, r); dump("list_dir", r.out); }
         { Value p = Value::make_object(); p["path"] = Value(exe_dir + "\\README.md"); p["max_bytes"] = Value(120); ess::RemoteResult r;
@@ -250,6 +250,9 @@ int main(int argc, char** argv) {
     ess::stop_elevator();
     return 0;
 }
+
+
+
 
 
 

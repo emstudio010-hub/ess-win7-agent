@@ -53,7 +53,7 @@ static const char* kDefaultSystemPrompt =
     "工作方式：\n"
     "1. 先查证再动手（用 list_dir / read_file / grep 看现状）。\n"
     "2. 用最少的操作达成目标；危险操作前先确认对象路径。\n"
-    "3. 命令输出是 GBK 编码的可能已转码，解析时注意。\n"
+    "3. 命令输出为 UTF-8（调节器已统一转码），可直接解析。\n"
     "4. 最后用简体中文简要汇报做了什么、结果如何；不要编造未验证的结果。";
 
 // ---------------- 工具定义 ----------------
@@ -463,6 +463,9 @@ std::string agent_ask(const std::string& user_prompt) {
 }
 
 } // namespace ess
+
+
+
 
 
 

@@ -6,5 +6,6 @@ nsudo_path = "vendor\\NSudo\\NSudoLC.exe"
 elevator_path = "ess-elevator.exe"
 pipe_suffix = ""
 max_turns = 40
-reasoning_effort = ""
+reasoning_effort = "medium"
 show_reasoning = true
+
