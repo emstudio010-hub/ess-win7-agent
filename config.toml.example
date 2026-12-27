@@ -1,4 +1,4 @@
-api_key = "sk-REPLACE-ME"
+api_key = ""
 base_url = "https://essapi.uno/v1"
 model = "deepseek-v4.1-flash"
 elevation_mode = "T"

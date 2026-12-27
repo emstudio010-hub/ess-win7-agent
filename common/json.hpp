@@ -28,8 +28,16 @@ struct Value {
     Value(const std::string& s) : type(STR), str(s) {}
     Value(std::string&& s) : type(STR), str(std::move(s)) {}
 
-    static Value make_array() { Value v; v.type = ARR; return v; }
-    static Value make_object() { Value v; v.type = OBJ; return v; }
+    static Value make_array() {
+        Value v;
+        v.type = ARR;
+        return v;
+    }
+    static Value make_object() {
+        Value v;
+        v.type = OBJ;
+        return v;
+    }
 
     bool is_null() const { return type == NUL; }
     bool is_bool() const { return type == BOOL; }
@@ -41,12 +49,16 @@ struct Value {
     void push(Value v) { arr.push_back(std::move(v)); }
 
     Value& operator[](const std::string& k) {
-        for (auto& kv : obj) if (kv.first == k) return kv.second;
+        for (auto& kv : obj)
+            if (kv.first == k)
+                return kv.second;
         obj.push_back({k, Value()});
         return obj.back().second;
     }
     const Value* find(const std::string& k) const {
-        for (auto& kv : obj) if (kv.first == k) return &kv.second;
+        for (auto& kv : obj)
+            if (kv.first == k)
+                return &kv.second;
         return nullptr;
     }
     std::string get_str(const std::string& k, const std::string& def = "") const {
@@ -67,16 +79,34 @@ struct Value {
         out += '"';
         for (unsigned char c : s) {
             switch (c) {
-                case '"': out += "\\\""; break;
-                case '\\': out += "\\\\"; break;
-                case '\b': out += "\\b"; break;
-                case '\f': out += "\\f"; break;
-                case '\n': out += "\\n"; break;
-                case '\r': out += "\\r"; break;
-                case '\t': out += "\\t"; break;
-                default:
-                    if (c < 0x20) { char buf[8]; sprintf_s(buf, "\\u%04x", c); out += buf; }
-                    else out += (char)c;
+            case '"':
+                out += "\\\"";
+                break;
+            case '\\':
+                out += "\\\\";
+                break;
+            case '\b':
+                out += "\\b";
+                break;
+            case '\f':
+                out += "\\f";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            case '\r':
+                out += "\\r";
+                break;
+            case '\t':
+                out += "\\t";
+                break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    sprintf_s(buf, "\\u%04x", c);
+                    out += buf;
+                } else
+                    out += (char)c;
             }
         }
         out += '"';
@@ -84,38 +114,53 @@ struct Value {
 
     void dump_into(std::string& out) const {
         switch (type) {
-            case NUL: out += "null"; break;
-            case BOOL: out += (b ? "true" : "false"); break;
-            case NUM: {
-                if (std::isnan(num) || std::isinf(num)) { out += "null"; break; }
-                if (num == (double)(long long)num && std::fabs(num) < 9.0e15) {
-                    char buf[32]; sprintf_s(buf, "%lld", (long long)num); out += buf;
-                } else {
-                    char buf[40]; sprintf_s(buf, "%.17g", num); out += buf;
-                }
+        case NUL:
+            out += "null";
+            break;
+        case BOOL:
+            out += (b ? "true" : "false");
+            break;
+        case NUM: {
+            if (std::isnan(num) || std::isinf(num)) {
+                out += "null";
                 break;
             }
-            case STR: escape_into(str, out); break;
-            case ARR: {
-                out += '[';
-                for (size_t i = 0; i < arr.size(); ++i) {
-                    if (i) out += ',';
-                    arr[i].dump_into(out);
-                }
-                out += ']';
-                break;
+            if (std::fabs(num) < 9.0e15 && num == (double)(long long)num) {
+                char buf[32];
+                sprintf_s(buf, "%lld", (long long)num);
+                out += buf;
+            } else {
+                char buf[40];
+                sprintf_s(buf, "%.17g", num);
+                out += buf;
             }
-            case OBJ: {
-                out += '{';
-                for (size_t i = 0; i < obj.size(); ++i) {
-                    if (i) out += ',';
-                    escape_into(obj[i].first, out);
-                    out += ':';
-                    obj[i].second.dump_into(out);
-                }
-                out += '}';
-                break;
+            break;
+        }
+        case STR:
+            escape_into(str, out);
+            break;
+        case ARR: {
+            out += '[';
+            for (size_t i = 0; i < arr.size(); ++i) {
+                if (i)
+                    out += ',';
+                arr[i].dump_into(out);
             }
+            out += ']';
+            break;
+        }
+        case OBJ: {
+            out += '{';
+            for (size_t i = 0; i < obj.size(); ++i) {
+                if (i)
+                    out += ',';
+                escape_into(obj[i].first, out);
+                out += ':';
+                obj[i].second.dump_into(out);
+            }
+            out += '}';
+            break;
+        }
         }
     }
 
@@ -130,13 +175,16 @@ struct Value {
     struct Parser {
         const char* p;
         const char* end;
+        unsigned nodes = 0;
 
         void skip_ws() {
-            while (p < end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) ++p;
+            while (p < end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r'))
+                ++p;
         }
 
         static void append_utf8(std::string& out, uint32_t cp) {
-            if (cp < 0x80) out += (char)cp;
+            if (cp < 0x80)
+                out += (char)cp;
             else if (cp < 0x800) {
                 out += (char)(0xC0 | (cp >> 6));
                 out += (char)(0x80 | (cp & 0x3F));
@@ -153,92 +201,155 @@ struct Value {
         }
 
         bool parse_hex4(uint32_t& v) {
-            if (end - p < 4) return false;
+            if (end - p < 4)
+                return false;
             v = 0;
             for (int i = 0; i < 4; ++i) {
                 char c = p[i];
                 v <<= 4;
-                if (c >= '0' && c <= '9') v |= (uint32_t)(c - '0');
-                else if (c >= 'a' && c <= 'f') v |= (uint32_t)(c - 'a' + 10);
-                else if (c >= 'A' && c <= 'F') v |= (uint32_t)(c - 'A' + 10);
-                else return false;
+                if (c >= '0' && c <= '9')
+                    v |= (uint32_t)(c - '0');
+                else if (c >= 'a' && c <= 'f')
+                    v |= (uint32_t)(c - 'a' + 10);
+                else if (c >= 'A' && c <= 'F')
+                    v |= (uint32_t)(c - 'A' + 10);
+                else
+                    return false;
             }
             p += 4;
             return true;
         }
 
         bool parse_string(std::string& out) {
-            if (p >= end || *p != '"') return false;
+            if (p >= end || *p != '"')
+                return false;
             ++p;
             out.clear();
             while (p < end) {
                 char c = *p++;
-                if (c == '"') return true;
-                if (c != '\\') { out += c; continue; }
-                if (p >= end) return false;
+                if (c == '"')
+                    return true;
+                if ((unsigned char)c < 0x20)
+                    return false;
+                if (c != '\\') {
+                    out += c;
+                    continue;
+                }
+                if (p >= end)
+                    return false;
                 char e = *p++;
                 switch (e) {
-                    case '"': out += '"'; break;
-                    case '\\': out += '\\'; break;
-                    case '/': out += '/'; break;
-                    case 'b': out += '\b'; break;
-                    case 'f': out += '\f'; break;
-                    case 'n': out += '\n'; break;
-                    case 'r': out += '\r'; break;
-                    case 't': out += '\t'; break;
-                    case 'u': {
-                        uint32_t cp = 0;
-                        if (!parse_hex4(cp)) return false;
-                        if (cp >= 0xD800 && cp <= 0xDBFF && end - p >= 2 && p[0] == '\\' && p[1] == 'u') {
-                            p += 2;
-                            uint32_t lo = 0;
-                            if (!parse_hex4(lo)) return false;
-                            if (lo >= 0xDC00 && lo <= 0xDFFF) {
-                                cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
-                            }
+                case '"':
+                    out += '"';
+                    break;
+                case '\\':
+                    out += '\\';
+                    break;
+                case '/':
+                    out += '/';
+                    break;
+                case 'b':
+                    out += '\b';
+                    break;
+                case 'f':
+                    out += '\f';
+                    break;
+                case 'n':
+                    out += '\n';
+                    break;
+                case 'r':
+                    out += '\r';
+                    break;
+                case 't':
+                    out += '\t';
+                    break;
+                case 'u': {
+                    uint32_t cp = 0;
+                    if (!parse_hex4(cp))
+                        return false;
+                    if (cp >= 0xD800 && cp <= 0xDBFF && end - p >= 2 && p[0] == '\\' && p[1] == 'u') {
+                        p += 2;
+                        uint32_t lo = 0;
+                        if (!parse_hex4(lo))
+                            return false;
+                        if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                         }
-                        append_utf8(out, cp);
-                        break;
                     }
-                    default: return false;
+                    if (cp >= 0xD800 && cp <= 0xDFFF)
+                        return false;
+                    append_utf8(out, cp);
+                    break;
+                }
+                default:
+                    return false;
                 }
             }
             return false;
         }
 
-        bool parse_value(Value& v) {
+        bool parse_value(Value& v, unsigned depth = 0) {
+            if (++nodes > 65536 || depth > 48)
+                return false;
             skip_ws();
-            if (p >= end) return false;
+            if (p >= end)
+                return false;
             char c = *p;
             if (c == '{') {
-                v.type = OBJ; ++p; skip_ws();
-                if (p < end && *p == '}') { ++p; return true; }
+                v.type = OBJ;
+                ++p;
+                skip_ws();
+                if (p < end && *p == '}') {
+                    ++p;
+                    return true;
+                }
                 for (;;) {
                     skip_ws();
                     std::string k;
-                    if (!parse_string(k)) return false;
+                    if (!parse_string(k) || v.obj.size() >= 4096 || v.find(k))
+                        return false;
                     skip_ws();
-                    if (p >= end || *p != ':') return false;
+                    if (p >= end || *p != ':')
+                        return false;
                     ++p;
                     Value child;
-                    if (!parse_value(child)) return false;
+                    if (!parse_value(child, depth + 1))
+                        return false;
                     v.obj.push_back({std::move(k), std::move(child)});
                     skip_ws();
-                    if (p < end && *p == ',') { ++p; continue; }
-                    if (p < end && *p == '}') { ++p; return true; }
+                    if (p < end && *p == ',') {
+                        ++p;
+                        continue;
+                    }
+                    if (p < end && *p == '}') {
+                        ++p;
+                        return true;
+                    }
                     return false;
                 }
             }
             if (c == '[') {
-                v.type = ARR; ++p; skip_ws();
-                if (p < end && *p == ']') { ++p; return true; }
+                v.type = ARR;
+                ++p;
+                skip_ws();
+                if (p < end && *p == ']') {
+                    ++p;
+                    return true;
+                }
                 for (;;) {
                     Value child;
-                    if (!parse_value(child)) return false;
+                    if (!parse_value(child, depth + 1))
+                        return false;
                     v.arr.push_back(std::move(child));
                     skip_ws();
-                    if (p < end && *p == ',') { ++p; continue; }
-                    if (p < end && *p == ']') { ++p; return true; }
+                    if (p < end && *p == ',') {
+                        ++p;
+                        continue;
+                    }
+                    if (p < end && *p == ']') {
+                        ++p;
+                        return true;
+                    }
                     return false;
                 }
             }
@@ -246,22 +357,49 @@ struct Value {
                 v.type = STR;
                 return parse_string(v.str);
             }
-            if (end - p >= 4 && strncmp(p, "true", 4) == 0) { v.type = BOOL; v.b = true; p += 4; return true; }
-            if (end - p >= 5 && strncmp(p, "false", 5) == 0) { v.type = BOOL; v.b = false; p += 5; return true; }
-            if (end - p >= 4 && strncmp(p, "null", 4) == 0) { v.type = NUL; p += 4; return true; }
+            if (end - p >= 4 && strncmp(p, "true", 4) == 0) {
+                v.type = BOOL;
+                v.b = true;
+                p += 4;
+                return true;
+            }
+            if (end - p >= 5 && strncmp(p, "false", 5) == 0) {
+                v.type = BOOL;
+                v.b = false;
+                p += 5;
+                return true;
+            }
+            if (end - p >= 4 && strncmp(p, "null", 4) == 0) {
+                v.type = NUL;
+                p += 4;
+                return true;
+            }
             // number
             {
                 const char* start = p;
-                if (p < end && (*p == '-' || *p == '+')) ++p;
+                if (p < end && (*p == '-' || *p == '+'))
+                    ++p;
                 bool digits = false;
-                while (p < end && (*p >= '0' && *p <= '9')) { ++p; digits = true; }
-                if (p < end && *p == '.') { ++p; while (p < end && (*p >= '0' && *p <= '9')) { ++p; digits = true; } }
+                while (p < end && (*p >= '0' && *p <= '9')) {
+                    ++p;
+                    digits = true;
+                }
+                if (p < end && *p == '.') {
+                    ++p;
+                    while (p < end && (*p >= '0' && *p <= '9')) {
+                        ++p;
+                        digits = true;
+                    }
+                }
                 if (p < end && (*p == 'e' || *p == 'E')) {
                     ++p;
-                    if (p < end && (*p == '-' || *p == '+')) ++p;
-                    while (p < end && (*p >= '0' && *p <= '9')) ++p;
+                    if (p < end && (*p == '-' || *p == '+'))
+                        ++p;
+                    while (p < end && (*p >= '0' && *p <= '9'))
+                        ++p;
                 }
-                if (!digits) return false;
+                if (!digits)
+                    return false;
                 std::string numstr(start, p - start);
                 v.type = NUM;
                 v.num = std::strtod(numstr.c_str(), nullptr);
@@ -271,9 +409,10 @@ struct Value {
     };
 
     static bool parse(const std::string& s, Value& out) {
-        Parser ps{ s.data(), s.data() + s.size() };
+        Parser ps{s.data(), s.data() + s.size()};
         out = Value();
-        if (!ps.parse_value(out)) return false;
+        if (!ps.parse_value(out))
+            return false;
         ps.skip_ws();
         return ps.p == ps.end;
     }

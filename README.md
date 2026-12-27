@@ -1,117 +1,50 @@
-# ess-win7-agent
+# Ess Agent 2 · Windows 维护助手
 
-基于 Codex CLI 思路重构的 Win7 便携 Agent，**纯 C++ / Win32，零运行时依赖**。
-目标机不需要 Python / Node / Rust / VC 运行库，单 exe 双击即跑。
+用原生 Windows 窗口或命令行与模型对话。两个入口共用同一个会话目录和 `config.toml`，无需安装 Python、Node 或 Rust。目标平台为 Windows 7 SP1 及以上；Win7 实机兼容性需要单独验收。
 
-内含 LLM 对话循环（OpenAI 兼容 chat/completions）与 Codex CLI 风格工具集，
-所有工具调用都由高权限「调节器」执行。
+## 开始使用
 
-## 架构（调节器模型）
+1. 32 位 Windows 选 **x86**，64 位选 **x64**。解压到一个新目录，避免混用旧的调节器和程序。
+2. 用记事本打开程序旁的 `config.toml`，仅在本机填入新 `api_key`，核对 `base_url` 和 `model`。如果从源码开始，先复制 `config.toml.example` 为 `config.toml`。不要复用曾公开的密钥，也不要把填好密钥的目录发给别人。
+3. 双击 **ess-agent.exe**。在下方输入框使用系统输入法；Enter 发送，Shift+Enter 换行。鼠标选择文字后 Ctrl+C 复制，Ctrl+V 粘贴，Ctrl+A 全选。用“复制记录”复制当前窗口的文字。“本机状态”不需要联网或 API Key。
+4. “新建会话”开始独立对话，下拉列表按最近写入时间排序。发送前可继续编辑；切换会话会清空尚未发送的输入。任务运行时可以点击“停止”；网络请求可能要等到返回或超时。点关闭时可以最小化继续，或停止后退出。没有常驻服务。
 
-```
-ess-agent.exe (普通权限，常驻)
-   │  ① 建命名管道服务端  \\.\pipe\ess-elevator-<pid>
-   │  ② 用 NSudo 拉起调节器（-U:T TrustedInstaller 身份）
-   │  ③ LLM 对话循环：发请求 → 收 tool_calls → 执行 → 回填 → 再请求
-   ▼
-ess-elevator.exe (高权限，常驻，管道客户端)
-   │  收到 op 就执行：shell / read / write / list / grep / glob
-   └─ 结果 → 主程序 → 回填给 LLM
-```
+## 和旧版的区别
 
-- 主程序**不碰特权**：只负责读配置、建管道、跑 LLM 循环、转发工具调用
-- 调节器**纯执行**：不做策略判断，来什么 op 执行什么
-- 「结束 SYSTEM 进程 / 删被锁文件 / 改注册表 / 清理顽固病毒」这类事，全走调节器
+- 旧的高权限调节器和 NSudo 不再启动。`elevation_mode`、`nsudo_path`、`elevator_path`、`pipe_suffix` 仍可保留，解析后不用于提权。命令和文件写入只允许普通用户进程；如果窗口显示权限已提升，请从普通用户桌面启动，不要选择“以管理员身份运行”。
+- 支持 `system_status`、`list_dir`、`read_file`、`glob`、`grep`、`write_file`、`edit_file` 和 `shell`。除基础系统状态外，每次工具请求都需本机确认，结果将交给你配置的模型。核对路径、命令及输出可能包含的隐私信息。普通用户命令不是安全沙箱。文件工具限本机固定磁盘；编辑限完整 UTF-8 文本，覆盖前备份为同目录 `.bak-<ID>`。命令自行修改的文件不在备份范围内。
+- 一条命令使用一个任务对象，合并读取标准输出和错误输出，保留最多约 32 KiB，超出部分仍持续排空；60 秒超时，不自动重发。子进程不能用作持久服务。批量任务部分成功后取消，不会回滚已发生的改动。
+- `show_reasoning` 控制过程进度提示；`reasoning_effort` 仍按配置发送。不保存模型内部推理字段或工具调用原文到会话。`max_turns` 控制单个问题的请求次数（默认 40，最大 100）。
+- 使用 HTTPS 和系统证书校验；仅 `127.0.0.1` 可用 HTTP。12002 表示超时；12175 表示安全连接失败，不能仅凭错误码确定证书或补丁缺失。检查系统时间、证书链、代理、TLS 1.2 和网关可用性，不关闭证书校验。
 
-## 工具集（Codex CLI 风格）
+## 会话与恢复
 
-| 工具 | 作用 |
-|---|---|
-| `shell` | `cmd.exe /c` 执行命令，返回退出码 + stdout + stderr |
-| `read_file` | 读取文件（可限 max_bytes） |
-| `write_file` | 新建 / 覆盖写文件 |
-| `edit_file` | `old_string` → `new_string` 替换（可 replace_all） |
-| `list_dir` | 列目录（name / DIR|FILE / size） |
-| `grep` | 递归搜索文本，返回 `file:line: 内容` |
-| `glob` | 按 `* ?` 通配符找文件 |
+默认在 `%LOCALAPPDATA%\EssAgent\sessions` 按会话保存本机明文问答。不要输入密码或其他敏感资料。会话以临时文件写入、落盘后替换；同一会话只允许一个窗口写入。程序开始发请求前保存问题，意外中断后标注为未完成，不自动重放。无效会话保留原文件；窗口版另开新会话。
 
-全部工具经调节器执行，即调用时已是 TrustedInstaller / SYSTEM 权限。
+每个会话保留最近 200 轮或约 4 MiB，以先到的限制为准。发送给模型的历史最多 32 轮成功问答、约 96 KiB；失败和未完成轮次不会发回。窗口只显示最近一段，工具日志只在当次窗口可见。关闭应用后可自行备份或删除指定 `s-<ID>.json`。
 
-## 用法
+## 命令行
+
+在命令提示符中运行 `ess-cli.exe`。Win7 老控制台可鼠标框选、回车复制、右键粘贴；如果需要常用快捷键或中文输入法，请用窗口版。
 
 ```bat
-:: 单次任务
-ess-agent.exe --prompt "清理 SYSTEM 权限的恶意服务 xxx，并删掉 C:\Windows\Temp\xxx.exe"
-
-:: 交互模式（多轮，reset 清空对话）
-ess-agent.exe
-you> 看看当前用户是谁
-you> 把 C:\test\a.txt 里的 foo 改成 bar
+ess-cli.exe --selftest
+ess-cli.exe --list
+ess-cli.exe --session repair-01
+ess-cli.exe --session repair-01 --prompt "看一下当前的可用内存和磁盘空间"
+ess-cli.exe --config "D:\Ess\config.toml" --last
 ```
 
-其他参数：`--config <路径>`、`--no-nsudo`、`--selftest`（不经 LLM 直接验证各工具）、
-`--effort low|medium|high`（覆盖思考强度）、`--hide-think`（不显示思考链）。
+交互命令：`/new [ID]`、`/list`、`/switch ID`、`/history`、`/status`、`/exit`。空行不退出。`reset` 和 `/reset` 另开新会话，不删除原记录。会话 ID 限数字、英文、短横线和下划线。`--session-dir` 可指定绝对存储路径。默认交互时恢复最近会话，单次 `--prompt` 则新建会话，除非指定 `--session` 或 `--last`。管道和重定向不会自动批准命令或文件操作。
 
-### 思考链显示
+## 构建和离线测试
 
-- 请求带 `reasoning_effort`（OpenAI 兼容）
-- 响应里的 `reasoning_content` / `reasoning` / `thinking` 字段，或 content 里的 ` thinking...` 标签，
-  都会以 `[思考] ... [思考结束]` 段打印出来
-- 思考内容不回填进历史（避免部分服务商报错）
+构建机需要 Visual Studio C++ 桌面开发工具、Windows SDK 和 vswhere。运行 `build.bat x86`、`build.bat x64` 或 `build.bat all`，产物在 `build\x86` 和 `build\x64`。分发时仅取相应目录内两个程序，使用干净的模板配置。构建不会覆盖已有本地配置。回归脚本仅用 Python 标准库，在临时目录和回环地址测试，不使用真实密钥：
 
-## 提权链路（按顺序尝试，先成功先用）
-
-| 顺序 | 路径 | 说明 |
-|---|---|---|
-| 1 | `nsudo` | **Win7 主力**：NSudoLC `-U:<T/S/E> -ShowWindowMode:Hide`；UAC 下自动 `runas` |
-| 2 | `service` | 建临时服务，SCM 以 SYSTEM 身份拉起调节器（Win10/11 上绕 PPL 限制） |
-| 3 | `ti` | 启动 TrustedInstaller 服务，取其进程 token |
-| 4 | `lsass` | 复制 lsass（SYSTEM）token |
-| 5 | `system-token` | 枚举任意可打开的 SYSTEM token |
-| 6 | `direct` | 不提权直起（调试用） |
-
-启动后打印：`[ess] 调节器已连接（提权路径: nsudo）` 与 `[ess] 调节器身份: ...`。
-
-## 配置
-
-```toml
-api_key = "sk-..."                 # 改成你自己的
-base_url = "https://api.openai.com/v1"
-model = "gpt-4o-mini"
-elevation_mode = "T"               # T=TrustedInstaller  S=System  E=Administrators
-nsudo_path = "vendor\\NSudo\\NSudoLC.exe"
-elevator_path = "ess-elevator.exe"
-pipe_suffix = ""
-max_turns = 40                     # 单轮任务最多 LLM 往返次数
-reasoning_effort = "medium"        # 思考强度：low / medium / high（留空不发）
-show_reasoning = true              # 是否显示思考链
+```bat
+set ESS_TESTS=1
+build.bat all
+python tests\offline.py
 ```
 
-## 文件
-
-| 文件 | 说明 |
-|---|---|
-| `ess-agent.exe` | 主程序（普通权限）：LLM 循环 + 工具定义 + 管道服务端 |
-| `ess-elevator.exe` | 调节器（高权限）：执行 shell / 文件操作 |
-| `config.toml` | 配置 |
-| `vendor/NSudo/NSudoLC.exe` | NSudo（已随包） |
-| `common/json.hpp` | 极简 JSON（两边共用） |
-| `src/` | 主程序源码（main / agent / http / elevator_client / config） |
-| `elevator/` | 调节器源码 |
-| `build.bat` | MSVC 编译 |
-| `deploy-check.bat` | 部署自检 |
-
-## 兼容性
-
-- Win7 SP1 x64（PE 头 OS/子系统版本 6.1；依赖仅 `KERNEL32.dll` + `WINHTTP.dll` + `ADVAPI32.dll` + `SHELL32.dll` + `SHLWAPI.dll`，均为系统自带）
-- 中文：命令行参数自动 GBK→UTF-8，cmd 输出 GBK→UTF-8，JSON 全程 UTF-8
-- 若目标机是 x86：`build.bat` 里 `vcvars64.bat` 改 `vcvars32.bat` 重编
-
-## 注意
-
-- NSudo 常被 Defender 误报，需加白
-- 未签名 exe 首次运行可能被 SmartScreen 拦，加白即可
-- Win7 开 UAC 时首次启动弹一次 UAC 确认
-- 新版 Windows（Win11 24H2+）lsass/TrustedInstaller 为 PPL 保护，前几条提权路径会失败并退到 `direct`（预期行为）
-- 同目录 `ess-debug.log` 记录每次提权尝试的步骤与错误码
-
+测试包括 250 轮批处理、会话切换、锁定、损坏和强制中断恢复、模拟工具回填、错误恢复、Unicode 窗口控件与停止操作。工具测试在提升权限的构建环境中验证拒绝执行，并跳过命令和文件写入正向测试。目标机还应手测真实输入法候选、剪贴板、普通用户命令执行、HTTPS 及模型兼容性。

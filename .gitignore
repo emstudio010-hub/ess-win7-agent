@@ -1,19 +1,16 @@
-# 构建中间产物
+# Build and local state
+/build/
 *.obj
 *.pdb
 *.ilk
 *.exp
 *.lib
-ess-debug.log
-
-# 运行时/测试文件
-out.txt
-in.txt
-st.txt
-st32.txt
-con_*.txt
-mock_*.py
-mock_*.txt
-
-# 压缩包
+*.exe
 *.zip
+*.log
+*.tmp
+*.bak-*
+config.toml
+.env
+sessions/
+__pycache__/
