@@ -14,4 +14,7 @@ std::string agent_ask(const std::string& user_prompt);
 // 清空对话历史
 void agent_reset();
 
+// 按控制台编码输出一行文本（UTF-8 输入，自动适配）
+void ess_say(const std::string& utf8);
+
 } // namespace ess

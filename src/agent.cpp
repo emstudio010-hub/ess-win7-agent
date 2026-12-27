@@ -12,6 +12,41 @@ using mj::Value;
 
 namespace ess {
 
+// ---------------- 控制台输出（编码自适应） ----------------
+
+void ess_say(const std::string& utf8) {
+    // 控制台：WriteConsoleW（不受代码页影响，Win7 中文系统也不乱码）
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if (h && h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode)) {
+        int n = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), nullptr, 0);
+        std::wstring w(n > 0 ? n : 0, 0);
+        if (n > 0) MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), &w[0], n);
+        w += L"\r\n";
+        DWORD written = 0;
+        WriteConsoleW(h, w.c_str(), (DWORD)w.size(), &written, nullptr);
+        return;
+    }
+    // 重定向：按系统 ANSI 代码页
+    std::string out = utf8;
+    if (!out.empty()) {
+        int n = MultiByteToWideChar(CP_UTF8, 0, out.c_str(), (int)out.size(), nullptr, 0);
+        if (n > 0) {
+            std::wstring w(n, 0);
+            MultiByteToWideChar(CP_UTF8, 0, out.c_str(), (int)out.size(), &w[0], n);
+            int m = WideCharToMultiByte(GetACP(), 0, w.c_str(), n, nullptr, 0, nullptr, nullptr);
+            if (m > 0) {
+                std::string s(m, 0);
+                WideCharToMultiByte(GetACP(), 0, w.c_str(), n, &s[0], m, nullptr, nullptr);
+                out = s;
+            }
+        }
+    }
+    std::fputs(out.c_str(), stdout);
+    std::fputc('\n', stdout);
+    std::fflush(stdout);
+}
+
 // ---------------- 状态 ----------------
 
 static Config g_cfg;
@@ -391,8 +426,9 @@ std::string agent_ask(const std::string& user_prompt) {
             content_str = ans;
         }
         if (g_cfg.show_reasoning && !reasoning.empty()) {
-            std::printf("[思考]\n%s\n[思考结束]\n", reasoning.c_str());
-            std::fflush(stdout);
+            ess_say("[思考]");
+            ess_say(reasoning);
+            ess_say("[思考结束]");
         }
 
         if (!tcs || !tcs->is_arr() || tcs->arr.empty()) {
@@ -424,10 +460,8 @@ std::string agent_ask(const std::string& user_prompt) {
                 args = Value::make_object();
             }
 
-            std::printf("[tool] %s %s\n", name.c_str(),
-                        raw_args.size() > 400 ? (raw_args.substr(0, 400) + "...").c_str()
-                                              : raw_args.c_str());
-            std::fflush(stdout);
+            ess_say("[tool] " + name + " " +
+                    (raw_args.size() > 400 ? raw_args.substr(0, 400) + "..." : raw_args));
 
             std::string result = exec_tool(name, args);
 
@@ -444,3 +478,5 @@ std::string agent_ask(const std::string& user_prompt) {
 }
 
 } // namespace ess
+
+

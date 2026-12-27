@@ -10,6 +10,8 @@ ess-debug.log
 out.txt
 in.txt
 st.txt
+st32.txt
+con_*.txt
 mock_*.py
 mock_*.txt
 

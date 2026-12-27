@@ -42,6 +42,42 @@ static std::string resolve_nsudo(const std::string& configured, const std::strin
     return "";
 }
 
+// 把 UTF-8 文本转到目标控制台编码：控制台是 UTF-8 就原样，否则转 ANSI(GBK)
+bool g_utf8_console = false;
+static std::string to_console(const std::string& utf8) {
+    if (utf8.empty()) return utf8;
+    if (g_utf8_console) return utf8;
+    int n = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), nullptr, 0);
+    if (n <= 0) return utf8;
+    std::wstring w(n, 0);
+    MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), (int)utf8.size(), &w[0], n);
+    int m = WideCharToMultiByte(GetACP(), 0, w.c_str(), n, nullptr, 0, nullptr, nullptr);
+    if (m <= 0) return utf8;
+    std::string out(m, 0);
+    WideCharToMultiByte(GetACP(), 0, w.c_str(), n, &out[0], m, nullptr, nullptr);
+    return out;
+}
+
+// 输出一行（自动适配控制台编码），自动补换行
+static void say(const std::string& text) {
+    // 控制台：直接走 WriteConsoleW，任何代码页都不会乱码
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if (h && h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode)) {
+        int n = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0);
+        std::wstring w(n > 0 ? n : 0, 0);
+        if (n > 0) MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), &w[0], n);
+        w += L"\r\n";
+        DWORD written = 0;
+        WriteConsoleW(h, w.c_str(), (DWORD)w.size(), &written, nullptr);
+        return;
+    }
+    // 重定向（文件/管道）：按系统 ANSI 代码页输出
+    std::fputs(to_console(text).c_str(), stdout);
+    std::fputc('\n', stdout);
+    std::fflush(stdout);
+}
+
 // GBK -> UTF-8（Win7 中文系统 cmd 输出是 CP936）
 static std::string gbk_to_utf8(const std::string& in) {
     if (in.empty()) return in;
@@ -80,7 +116,9 @@ static std::string current_dir() {
 
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    SetConsoleOutputCP(65001);
+
+    // 控制台编码：尽量切到 UTF-8；切不动就转成系统 ANSI（中文系统=GBK）
+    g_utf8_console = SetConsoleOutputCP(65001) != 0 && GetConsoleOutputCP() == 65001;
     SetConsoleCP(65001);
 
     std::string exe_dir = current_dir();
@@ -107,11 +145,11 @@ int main(int argc, char** argv) {
 
     Config cfg;
     if (!load_config(cfg_path, cfg)) {
-        std::printf("[ess] 读不到配置: %s\n", cfg_path.c_str());
+        say("[ess] 读不到配置: " + cfg_path);
         return 1;
     }
     if (trim(cfg.api_key).empty()) {
-        std::printf("[ess] config.toml 里 api_key 是空的\n");
+        say("[ess] config.toml 里 api_key 是空的");
         return 1;
     }
 
@@ -126,21 +164,20 @@ int main(int argc, char** argv) {
     std::string elev = cfg.elevator_path;
     if (elev.find(':') == std::string::npos) elev = exe_dir + "\\" + elev;
 
-    std::printf("[ess] 启动调节器 (mode=%s, nsudo=%s) ...\n",
-                cfg.elevation_mode.c_str(),
-                nsudo.empty() ? "跳过" : nsudo.c_str());
+    say("[ess] 启动调节器 (mode=" + cfg.elevation_mode + ", nsudo=" +
+        (nsudo.empty() ? std::string("跳过") : nsudo) + ") ...");
     if (!ess::start_elevator(nsudo, elev, cfg.elevation_mode, pipe, exe_dir)) {
-        std::printf("[ess] 启动失败：调节器没能连上管道（%s）\n", elev.c_str());
+        say("[ess] 启动失败：调节器没能连上管道（" + elev + "）");
         return 1;
     }
-    std::printf("[ess] 调节器已连接（提权路径: %s）\n", ess::last_elevation_mode());
+    say(std::string("[ess] 调节器已连接（提权路径: ") + ess::last_elevation_mode() + "）");
 
     // 连接后自检：确认调节器实际身份
     {
         std::string o, e, err; int code = -1;
         if (ess::run_remote("whoami", o, e, &code, err)) {
             std::string who = trim(gbk_to_utf8(o));
-            std::printf("[ess] 调节器身份: %s\n", who.c_str());
+            say("[ess] 调节器身份: " + who);
         }
     }
 
@@ -178,26 +215,41 @@ int main(int argc, char** argv) {
 
     if (!prompt.empty()) {
         std::string r = ess::agent_ask(prompt);
-        std::printf("\n%s\n", r.c_str());
+        say("");
+    say(r);
         ess::stop_elevator();
         return 0;
     }
 
-    std::printf("\n[ess] 输入任务描述（空行退出，reset 清空对话）\n");
+    say("");
+    say("[ess] 输入任务描述（空行退出，reset 清空对话）");
     for (;;) {
-        std::printf("you> ");
+        std::fputs("you> ", stdout);
         std::fflush(stdout);
         std::string line;
         if (!std::getline(std::cin, line)) break;
         line = trim(line);
         if (line.empty()) break;
-        if (line == "reset" || line == "/reset") { ess::agent_reset(); std::printf("[ess] 已清空对话\n"); continue; }
+        if (line == "reset" || line == "/reset") { ess::agent_reset(); say("[ess] 已清空对话"); continue; }
         if (line == "exit" || line == "quit") break;
 
+        // 控制台输入是 ANSI(GBK)，转成 UTF-8 再交给 LLM
+        line = ansi_to_utf8(line);
+
         std::string r = ess::agent_ask(line);
-        std::printf("\n%s\n\n", r.c_str());
+        say("");
+        say(r);
+        say("");
     }
 
     ess::stop_elevator();
     return 0;
 }
+
+
+
+
+
+
+
+

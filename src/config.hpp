@@ -3,6 +3,9 @@
 #include <string>
 #include <map>
 
+// 控制台是否为 UTF-8（main 里探测后设置；agent 输出用）
+extern bool g_utf8_console;
+
 struct Config {
     std::string api_key;
     std::string base_url = "https://api.openai.com/v1";
